@@ -13,14 +13,15 @@ import (
 	"time"
 	"bufio"
 )
-
+ // Function to run commands 
 func runCommand(command string, args ...string) (string, error) {
-	output, err := exec.Command(command, args...).CombinedOutput()
+	output, err := exec.Command(command, args...).CombinedOutput() 
+    // COmbinedOutput captures both stdout and stderr
 
 	if err != nil {
 		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(string(output)))
 	}
-
+    // TrimSpace removes any leading or trailing whitespace from the output
 	return strings.TrimSpace(string(output)), nil
 }
 
@@ -58,10 +59,10 @@ type Inventory struct {
 }
 
 var (
-	latestResults []ServerStatus
-	latestError	error
-	lastUpdated	time.Time
-	mu		sync.RWMutex
+	latestResults   []ServerStatus
+	latestError	    error
+	lastUpdated	    time.Time
+	mu		        sync.RWMutex
 )
 
 func getInventory() (Inventory, error) {
@@ -293,7 +294,7 @@ func main() {
 	http.HandleFunc("/monitor", monitorHandler)
 	http.HandleFunc("/servers", serversHandler)
 	http.HandleFunc("/history", historyHandler)
-	http.Handle("/", http.FileServer(http.Dir("backend/static")))
+	http.Handle("/", http.FileServer(http.Dir("./static")))
 
 	go startMonitoring()
 

@@ -1,63 +1,604 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <title>Server-Monitor Dashboard</title>
-</head>
-<body>
-    <h1>Server-Monitor</h1>
-    <p>Linux Infrastructure Monitoring Dashboard</p>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server Monitor</title>
 
-    <div id="servers">
-        
-    </div>
-
-<script>
-    async function loadServers() {
-        const container = document.getElementById("servers");
-
-        try {
-            const response = await fetch("/servers");
-
-            if (!response.ok) {
-                throw new Error("Failed to fetch server data");
-            }
-
-            const data = await response.json();
-
-            container.replaceChildren();
-
-            for (const server of data.servers) {
-                const card = document.createElement("div");
-
-                const name = document.createElement("h2");
-                name.textContent = server.hostname;
-
-                const status = document.createElement("p");
-                status.textContent = "Status: " + server.status;
-
-                const disk = document.createElement("p");
-                disk.textContent = "Disk Usage: " + server.disk_usage + "%";
-
-                const nginx = document.createElement("p");
-                nginx.textContent = "Nginx: " + server.nginx;
-
-                const ssh = document.createElement("p");
-                ssh.textContent = "SSH: " + server.ssh;
-
-                card.append(name, status, disk, nginx, ssh);
-                container.appendChild(card);
-            }
-
-        } catch (error) {
-            container.textContent = "Error: " + error.message;
-        }
+  <style>
+    * {
+      box-sizing: border-box;
     }
 
-    loadServers();
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      background: #0b1220;
+      color: #e5e7eb;
+    }
 
-    // Refresh the displayed information every 5 seconds
-    setInterval(loadServers, 5000);
-</script>
+    header {
+      padding: 24px 35px;
+      background: #111c30;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+      border-bottom: 1px solid #29354a;
+    }
+
+    h1, h2, h3 {
+      margin-top: 0;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      font-size: 14px;
+    }
+
+    main {
+      max-width: 1200px;
+      margin: auto;
+      padding: 30px;
+    }
+
+    .stats, .servers {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+      margin-bottom: 30px;
+    }
+
+    .servers {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .card {
+      background: #172338;
+      padding: 22px;
+      border-radius: 12px;
+      border: 1px solid #29354a;
+    }
+
+    .card h3 {
+      color: #94a3b8;
+      font-size: 14px;
+    }
+
+    .number {
+      font-size: 32px;
+      font-weight: bold;
+    }
+
+    .green { color: #34d399; }
+    .red { color: #fb7185; }
+    .yellow { color: #fbbf24; }
+
+    .server-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .status {
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    .healthy {
+      background: #064e3b;
+      color: #6ee7b7;
+    }
+
+    .unhealthy {
+      background: #7f1d1d;
+      color: #fca5a5;
+    }
+
+    .progress {
+      background: #334155;
+      height: 12px;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: #34d399;
+    }
+
+    .progress-fill.warning {
+      background: #fbbf24;
+    }
+
+    .progress-fill.critical {
+      background: #fb7185;
+    }
+
+    .services {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      margin-top: 25px;
+    }
+
+    button {
+      padding: 11px 18px;
+      color: white;
+      background: #2563eb;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #1d4ed8;
+    }
+
+    #error {
+      color: #fb7185;
+      margin-bottom: 20px;
+    }
+
+    .chart-container {
+      background: #172338;
+      padding: 22px;
+      border: 1px solid #29354a;
+      border-radius: 12px;
+    }
+
+    canvas {
+      width: 100%;
+      height: 260px;
+    }
+
+    @media (max-width: 750px) {
+      .stats, .servers {
+        grid-template-columns: 1fr;
+      }
+
+      main {
+        padding: 15px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div>
+      <h1>Server Monitor</h1>
+      <div class="subtitle">
+        Linux Infrastructure Monitoring Dashboard
+      </div>
+    </div>
+
+    <button onclick="loadDashboard()">
+      Refresh Now
+    </button>
+  </header>
+
+  <main>
+    <p id="error"></p>
+
+    <section class="stats">
+      <div class="card">
+        <h3>Total Servers</h3>
+        <div class="number" id="total">--</div>
+      </div>
+
+      <div class="card">
+        <h3>Healthy Servers</h3>
+        <div class="number green" id="healthy">--</div>
+      </div>
+
+      <div class="card">
+        <h3>Servers with Issues</h3>
+        <div class="number red" id="issues">--</div>
+      </div>
+
+      <div class="card">
+        <h3>Average Disk Usage</h3>
+        <div class="number" id="avgDisk">--</div>
+      </div>
+    </section>
+
+    <h2>Server Status</h2>
+
+    <section class="servers" id="serverList">
+      <p>Loading server information...</p>
+    </section>
+
+    <h2>Disk Usage History</h2>
+
+    <div class="chart-container">
+      <canvas id="diskChart"></canvas>
+      <p class="subtitle" id="chartMessage"></p>
+    </div>
+
+    <p class="subtitle" id="lastUpdated"></p>
+  </main>
+
+  <script>
+    // Keep empty when Go serves the frontend.
+    const API_BASE = "";
+
+    const REFRESH_INTERVAL = 30000;
+
+    // Convert service status into a boolean.
+    function isRunning(value) {
+      if (typeof value === "boolean") {
+        return value;
+      }
+
+      const status = String(value ?? "")
+        .trim()
+        .toLowerCase();
+
+      return [
+        "running",
+        "active",
+        "up",
+        "ok",
+        "online",
+        "healthy",
+        "true",
+        "connected"
+      ].includes(status);
+    }
+
+    // Check if a server is healthy.
+    function isHealthy(server) {
+      const status = String(server.status ?? "")
+        .toLowerCase();
+
+      if ([
+        "error", "critical", "down",
+        "unhealthy", "failed", "warning"
+      ].includes(status)) {
+        return false;
+      }
+
+      if ([
+        "healthy", "ok", "up", "running"
+      ].includes(status)) {
+        return true;
+      }
+
+      return (
+        isRunning(server.ssh) &&
+        isRunning(server.nginx) &&
+        Number(server.disk_usage) < 90
+      );
+    }
+
+    // Get JSON data from Go API.
+    async function fetchAPI(endpoint) {
+      const response = await fetch(
+        API_BASE + endpoint,
+        { cache: "no-store" }
+      );
+
+      if (!response.ok) {
+        throw new Error(
+          endpoint + " returned HTTP " + response.status
+        );
+      }
+
+      return await response.json();
+    }
+
+    // Create a server card.
+    function createServerCard(server) {
+      const healthy = isHealthy(server);
+      const disk = Number(server.disk_usage);
+
+      const diskValid =
+        server.disk_usage != null &&
+        server.disk_usage !== "" &&
+        Number.isFinite(disk);
+
+      const diskText = diskValid ? disk + "%" : "Unknown";
+
+      let diskColor = "";
+      if (diskValid && disk >= 90) {
+        diskColor = "critical";
+      } else if (diskValid && disk >= 75) {
+        diskColor = "warning";
+      }
+
+      const card = document.createElement("article");
+      card.className = "card";
+
+      // Use DOM text nodes for external server data.
+      const heading = document.createElement("div");
+      heading.className = "server-header";
+
+      const name = document.createElement("h2");
+      name.textContent = server.hostname ?? "Unknown";
+
+      const badge = document.createElement("span");
+      badge.className =
+        "status " + (healthy ? "healthy" : "unhealthy");
+      badge.textContent =
+        healthy ? "Healthy" : "Attention";
+
+      heading.append(name, badge);
+
+      const diskTitle = document.createElement("h3");
+      diskTitle.textContent = "Disk Usage: " + diskText;
+
+      const progress = document.createElement("div");
+      progress.className = "progress";
+
+      const fill = document.createElement("div");
+      fill.className = "progress-fill " + diskColor;
+      fill.style.width = diskValid
+        ? Math.max(0, Math.min(100, disk)) + "%"
+        : "0%";
+
+      progress.appendChild(fill);
+
+      const services = document.createElement("div");
+      services.className = "services";
+
+      const ssh = document.createElement("div");
+      ssh.textContent = "SSH: " + (server.ssh ?? "Unknown");
+      ssh.className = isRunning(server.ssh)
+        ? "green" : "red";
+
+      const nginx = document.createElement("div");
+      nginx.textContent =
+        "Nginx: " + (server.nginx ?? "Unknown");
+      nginx.className = isRunning(server.nginx)
+        ? "green" : "red";
+
+      services.append(ssh, nginx);
+      card.append(heading, diskTitle, progress, services);
+
+      if (server.error) {
+        const error = document.createElement("p");
+        error.className = "red";
+        error.textContent = "Error: " + server.error;
+        card.appendChild(error);
+      }
+
+      return card;
+    }
+
+    // Update cards and summary statistics.
+    function renderServers(servers) {
+      const container =
+        document.getElementById("serverList");
+
+      container.replaceChildren();
+
+      let healthyCount = 0;
+      let totalDisk = 0;
+      let diskCount = 0;
+
+      servers.forEach(server => {
+        if (isHealthy(server)) {
+          healthyCount++;
+        }
+
+        if (
+          server.disk_usage != null &&
+          server.disk_usage !== "" &&
+          Number.isFinite(Number(server.disk_usage))
+        ) {
+          totalDisk += Number(server.disk_usage);
+          diskCount++;
+        }
+
+        container.appendChild(createServerCard(server));
+      });
+
+      document.getElementById("total").textContent =
+        servers.length;
+
+      document.getElementById("healthy").textContent =
+        healthyCount;
+
+      document.getElementById("issues").textContent =
+        servers.length - healthyCount;
+
+      document.getElementById("avgDisk").textContent =
+        diskCount
+          ? (totalDisk / diskCount).toFixed(1) + "%"
+          : "--";
+
+      if (servers.length === 0) {
+        container.textContent = "No servers found.";
+      }
+    }
+
+    // Draw disk usage history using Canvas.
+    function drawHistory(entries) {
+      const canvas = document.getElementById("diskChart");
+      const ctx = canvas.getContext("2d");
+      const message =
+        document.getElementById("chartMessage");
+
+      const history = entries
+        .map(entry => ({
+          time: new Date(entry.timestamp),
+          servers: entry.servers ?? []
+        }))
+        .filter(entry =>
+          !Number.isNaN(entry.time.getTime())
+        )
+        .sort((a, b) => a.time - b.time)
+        .slice(-40);
+
+      const width = canvas.clientWidth || 600;
+      const height = 260;
+      const ratio = window.devicePixelRatio || 1;
+
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+
+      if (!history.length) {
+        message.textContent = "No history data available.";
+        return;
+      }
+
+      message.textContent = "";
+
+      const names = [...new Set(
+        history.flatMap(entry =>
+          entry.servers.map(s => s.hostname)
+        )
+      )];
+
+      const colors = [
+        "#60a5fa", "#34d399",
+        "#fbbf24", "#c084fc"
+      ];
+
+      const left = 45;
+      const top = 15;
+      const chartWidth = width - 60;
+      const chartHeight = height - 55;
+
+      // Draw horizontal grid lines.
+      ctx.font = "12px Arial";
+      ctx.strokeStyle = "#334155";
+      ctx.fillStyle = "#94a3b8";
+
+      for (let percent = 0; percent <= 100; percent += 25) {
+        const y = top +
+          chartHeight * (1 - percent / 100);
+
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + chartWidth, y);
+        ctx.stroke();
+
+        ctx.fillText(percent + "%", 5, y + 4);
+      }
+
+      const start = history[0].time.getTime();
+      const end = history[history.length - 1]
+        .time.getTime();
+
+      names.forEach((hostname, index) => {
+        ctx.beginPath();
+        ctx.strokeStyle = colors[index % colors.length];
+        ctx.lineWidth = 2;
+
+        let drawing = false;
+
+        history.forEach((entry, i) => {
+          const server = entry.servers.find(
+            s => s.hostname === hostname
+          );
+
+          if (!server ||
+              server.disk_usage == null ||
+              !Number.isFinite(Number(server.disk_usage))) {
+            drawing = false;
+            return;
+          }
+
+          const x = end === start
+            ? left + chartWidth / 2
+            : left + (
+                (entry.time.getTime() - start) /
+                (end - start)
+              ) * chartWidth;
+
+          const usage = Math.max(
+            0, Math.min(100, Number(server.disk_usage))
+          );
+
+          const y = top +
+            chartHeight * (1 - usage / 100);
+
+          if (!drawing) {
+            ctx.moveTo(x, y);
+            drawing = true;
+          } else {
+            ctx.lineTo(x, y);
+          }
+        });
+
+        ctx.stroke();
+
+        // Show server name in legend.
+        ctx.fillStyle = colors[index % colors.length];
+        ctx.fillText(
+          hostname,
+          left + (index % 3) * 145,
+          height - 12 - Math.floor(index / 3) * 15
+        );
+      });
+    }
+
+    // Main dashboard refresh.
+    let refreshing = false;
+
+    async function loadDashboard() {
+      if (refreshing) return;
+      refreshing = true;
+
+      const errorElement =
+        document.getElementById("error");
+
+      try {
+        const data = await fetchAPI("/servers");
+
+        if (!Array.isArray(data.servers)) {
+          throw new Error("Invalid server response.");
+        }
+
+        renderServers(data.servers);
+
+        errorElement.textContent = "";
+
+        document.getElementById("lastUpdated")
+          .textContent =
+          "Last updated: " + new Date().toLocaleString();
+
+      } catch (error) {
+        console.error(error);
+        errorElement.textContent =
+          "Failed to load servers: " + error.message;
+
+      } finally {
+        refreshing = false;
+      }
+
+      // History failures do not block server status.
+      try {
+        const data = await fetchAPI("/history");
+
+        const entries = Array.isArray(data)
+          ? data
+          : (data.history ?? data.entries ?? []);
+
+        drawHistory(entries);
+
+      } catch (error) {
+        console.error("History error:", error);
+        document.getElementById("chartMessage")
+          .textContent = "History unavailable.";
+      }
+    }
+
+    // Load immediately.
+    loadDashboard();
+
+    // Automatically refresh every 30 seconds.
+    setInterval(loadDashboard, REFRESH_INTERVAL);
+  </script>
 </body>
 </html>
