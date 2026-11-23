@@ -33,7 +33,7 @@ echo
 
 }
 
-mkdir -p "$(dirname "$logfile")"
+mkdir -p "$(dirname "$log_file")"
 
 {
 	echo "====== MONITORING STARTED ======"
