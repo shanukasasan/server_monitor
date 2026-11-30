@@ -6,8 +6,9 @@ config_file="$HOME/server-monitor/config/monitor.conf"
 
 health_failed=0
 if [ -f "$config_file" ]; then
+	# shellcheck source=/dev/null
 	source "$config_file"
-	disk_threshold="$DISK_THRESHOLD"
+	disk_threshold="${DISK_THRESHOLD:-80}"
 fi
 
 json_output() {
