@@ -68,9 +68,9 @@
         group: root
         mode: "0644"
       when:
-         - nginx_original.stat.exists
-         - nginx_deploy.changed | default(false)
-         - nginx_deploy.backup_file is defined
+        - nginx_original.stat.exists
+        - nginx_deploy.changed | default(false)
+        - nginx_deploy.backup_file is defined
 
     - name: Remove new configuration if none existed
       ansible.builtin.file:
@@ -93,4 +93,3 @@
     - name: Report deployment failure
       ansible.builtin.fail:
         msg: "Nginx validation failed. Rollback attempted."
-

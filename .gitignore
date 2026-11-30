@@ -24,3 +24,18 @@ ansible/inventory.ini
 ansible/host_vars/
 ansible/*.vault
 
+# Python virtual environments
+.venv/
+
+# Ansible local dependencies and cache
+.ansible/
+
+# Monitoring logs
+logs/*.log
+logs/*.jsonl
+
+# Backup files
+*.save
+
+# Python cache
+__pycache__/
