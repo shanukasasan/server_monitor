@@ -44,18 +44,23 @@ type HistoryEntry struct {
 
 }
 
-type Inventory struct {
-	Webservers struct {
-		Hosts []string `json:"hosts"`
-	} `json:"webservers"`
+type HostVariable struct {
+    Address string `json:"ansible_host"`
+    User    string `json:"ansible_user"`
+    Port    int    `json:"ansible_port"`
+}
 
-	Meta struct {
-		HostVars map[string]struct {
-			Address string `json:"ansible_host"`
-			User    string `json:"ansible_user"`
-			Port    int    `json:"ansible_port"`
-		} `json:"hostvars"`
-	} `json:"_meta"`
+type InventoryMeta struct {
+    HostVars map[string]HostVariable `json:"hostvars"`
+}
+
+type WebserverGroup struct {
+    Hosts []string `json:"hosts"`
+}
+
+type Inventory struct {
+    Webservers WebserverGroup `json:"webservers"`
+    Meta       InventoryMeta  `json:"_meta"`
 }
 
 var (
